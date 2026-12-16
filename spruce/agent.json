@@ -1,0 +1,26 @@
+{
+  "runner": "bin/runner.sh",
+  "api": "gles",
+  "rom_dirs": [
+    "/mnt/SDCARD/Roms/3DS",
+    "/mnt/SDCARD/Roms/N3DS"
+  ],
+  "require_process": [
+    "MainUI",
+    "mainui.py"
+  ],
+  "pause_when_gaming": false,
+  "cache_gb": 8,
+  "job_start_cmd": [
+    "sh",
+    "/mnt/SDCARD/spruce/scripts/long_task.sh",
+    "start",
+    "esporga"
+  ],
+  "job_end_cmd": [
+    "sh",
+    "/mnt/SDCARD/spruce/scripts/long_task.sh",
+    "end",
+    "esporga"
+  ]
+}

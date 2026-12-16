@@ -1,0 +1,8 @@
+{
+  "label": "Esporga",
+  "icon": "icon.png",
+  "launch": "launch.sh",
+  "description": "Esporga",
+  "devices": ["TRIMUI_A133P"],
+  "hideInSimpleMode": true
+}
