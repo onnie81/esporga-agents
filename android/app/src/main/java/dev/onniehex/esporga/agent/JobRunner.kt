@@ -5,6 +5,7 @@ package dev.onniehex.esporga.agent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -82,8 +83,52 @@ class JobRunner(
         }
     }
 
+    /** Puts the ROMs of a fetch job in the ROM folder, unless the device already has them. */
+    private fun fetch(spec: JSONObject) {
+        val id = spec.getLong("id")
+        Status.job = "${spec.optString("batch")} #${spec.optInt("seq")} fetch ${spec.optString("game")}"
+        val jobDir = File(context.filesDir, "jobs/$id")
+        safeDelete(jobDir)
+        val out = File(jobDir, "out").apply { mkdirs() }
+        val list = JSONArray()
+        var status = "done"
+        Status.state = "Downloading"
+        val wanted = spec.getJSONArray("roms")
+        for (i in 0 until wanted.length()) {
+            val rom = wanted.getJSONObject(i)
+            val t0 = System.currentTimeMillis()
+            val entry = JSONObject().put("name", rom.getString("name")).put("sha256", rom.optString("sha256"))
+            try {
+                Status.detail = "Looking for ${rom.getString("name")}"
+                val local = roms.find(rom.optString("sha256"), rom.optLong("size", -1), rom.optString("title_id"), rom.optLong("usize"))
+                val file = local?.file ?: sentRom(rom)
+                entry.put("path", file.absolutePath).put("source", if (local != null) "device" else "sent")
+            } catch (e: UnauthorizedException) {
+                throw e
+            } catch (e: NoRomException) {
+                entry.put("error", e.message)
+                status = "no-rom"
+            } catch (e: Exception) {
+                entry.put("error", e.toString())
+                status = "failed"
+            }
+            list.put(entry.put("seconds", (System.currentTimeMillis() - t0) / 1000.0))
+        }
+        val info = JSONObject().put("spec", spec).put("device", deviceInfo(context)).put("roms", list)
+            .put("free_gb", romStore().apply { mkdirs() }.usableSpace / 1e9)
+        File(out, "job.json").writeText(info.toString(2))
+        Status.state = "Uploading"
+        val archive = File(jobDir, "result.tar.gz")
+        Archive.tarGz(out, archive)
+        api.upload(id, archive, status, if (status == "done") 0 else 1)
+        Status.lastResult = "#$id fetch $status"
+        Status.games = runCatching { roms.summary() }.getOrDefault(Status.games)
+        safeDelete(jobDir)
+    }
+
     /** Runs one job and uploads its results. */
     fun run(spec: JSONObject) {
+        if (spec.optString("kind") == "fetch") return fetch(spec)
         val id = spec.getLong("id")
         Status.job = "${spec.optString("batch")} #${spec.optInt("seq")} ${spec.optString("label")} ${spec.optString("game")}"
         val jobDir = File(context.filesDir, "jobs/$id")
