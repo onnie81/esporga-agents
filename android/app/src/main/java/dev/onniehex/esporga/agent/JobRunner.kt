@@ -5,6 +5,7 @@ package dev.onniehex.esporga.agent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Environment
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -45,6 +46,16 @@ class JobRunner(
         return dest
     }
 
+    /** A driver the server sends, kept in Esporga/Drivers where the agent's list and emulators find it. */
+    private fun sentDriver(name: String, sha: String): File {
+        val dir = File(Environment.getExternalStorageDirectory(), "Esporga/Drivers").apply { mkdirs() }
+        val f = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".zip")
+        Status.detail = "Downloading $name"
+        api.download(sha, f) { n -> Status.detail = "Downloading $name ${n / (1 shl 20)} MB" }
+        runCatching { Status.drivers = drivers.list() }
+        return f
+    }
+
     private var driverSource = "stock"
 
     private fun driver(spec: JSONObject): Pair<File, String>? {
@@ -53,12 +64,13 @@ class JobRunner(
         if (name == "stock") return null
         val sha = spec.getString("sha256")
         val dir = File(context.filesDir, "drivers/$sha")
+        val local = drivers.find(sha)
+        val zip = local ?: sentDriver(name, sha)
         driverSource = "cached"
         if (!File(dir, ".ready").exists()) {
             dir.deleteRecursively()
-            val local = drivers.find(sha)
             driverSource = if (local != null) "device ${local.absolutePath}" else "sent"
-            Archive.unzip(local ?: blob(sha, "$sha.zip"), dir)
+            Archive.unzip(zip, dir)
             File(dir, ".ready").writeText(name)
         }
         val meta = File(dir, "meta.json")
