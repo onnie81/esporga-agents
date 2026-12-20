@@ -13,6 +13,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.InputType
 import android.view.WindowManager
@@ -88,6 +89,10 @@ class MainActivity : Activity() {
             isSingleLine = true
             setText(prefs.getString("rom_store", null) ?: "${Environment.getExternalStorageDirectory()}/Esporga/ROMs")
         }
+        val browse = Button(this).apply {
+            text = "Browse"
+            setOnClickListener { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER) }
+        }
         val save = Button(this).apply {
             text = "Save"
             setOnClickListener {
@@ -106,6 +111,7 @@ class MainActivity : Activity() {
         root.addView(lines)
         root.addView(server)
         root.addView(romFolder)
+        root.addView(browse)
         root.addView(save)
         root.addView(buttons)
         setContentView(ScrollView(this).apply {
@@ -114,6 +120,25 @@ class MainActivity : Activity() {
         })
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         AgentService.start(this)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != PICK_FOLDER || resultCode != RESULT_OK || uri == null) return
+        val path = folderPath(uri) ?: return
+        romFolder.setText(path)
+        getSharedPreferences("agent", MODE_PRIVATE).edit().putString("rom_store", path).apply()
+    }
+
+    /** The file path of a folder picked in the system picker: primary:<path> or <volume id>:<path>. */
+    private fun folderPath(uri: Uri): String? {
+        val id = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
+        val volume = id.substringBefore(':')
+        val rel = id.substringAfter(':', "").trim('/')
+        val base = if (volume == "primary") Environment.getExternalStorageDirectory().absolutePath else "/storage/$volume"
+        return if (rel.isEmpty()) base else "$base/$rel"
     }
 
     override fun onResume() {
@@ -149,5 +174,9 @@ class MainActivity : Activity() {
             drawOver.text = if (Settings.canDrawOverlays(this@MainActivity)) "Display over apps ✓" else "Display over apps"
             handler.postDelayed(this, 1000)
         }
+    }
+
+    companion object {
+        private const val PICK_FOLDER = 2
     }
 }
